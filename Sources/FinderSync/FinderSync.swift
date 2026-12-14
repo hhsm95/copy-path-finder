@@ -10,7 +10,13 @@ class FinderSync: FIFinderSync {
     override func menu(for menuKind: FIMenuKind) -> NSMenu? {
         let menu = NSMenu(title: "")
         let controller = FIFinderSyncController.default()
-        let icon = menuIcon()
+        let icon = menuIcon(symbolName: "doc.on.clipboard", description: "Copiar ruta")
+        let warpItem = NSMenuItem(
+            title: "Abrir en Warp",
+            action: #selector(openInWarp(_:)),
+            keyEquivalent: ""
+        )
+        warpItem.image = menuIcon(symbolName: "terminal", description: "Abrir en Warp")
 
         switch menuKind {
         case .contextualMenuForItems:
@@ -23,6 +29,7 @@ class FinderSync: FIFinderSync {
             )
             item.image = icon
             menu.addItem(item)
+            menu.addItem(warpItem)
             return menu
 
         case .contextualMenuForContainer, .contextualMenuForSidebar:
@@ -34,6 +41,7 @@ class FinderSync: FIFinderSync {
             )
             item.image = icon
             menu.addItem(item)
+            menu.addItem(warpItem)
             return menu
 
         case .toolbarItemMenu:
@@ -44,6 +52,7 @@ class FinderSync: FIFinderSync {
             )
             item.image = icon
             menu.addItem(item)
+            menu.addItem(warpItem)
             return menu
 
         @unknown default:
@@ -58,15 +67,15 @@ class FinderSync: FIFinderSync {
         return NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }
 
-    private func menuIcon() -> NSImage? {
+    private func menuIcon(symbolName: String, description: String) -> NSImage? {
         let tintColor: NSColor = isDarkMode
             ? NSColor(white: 0.92, alpha: 1.0)
             : NSColor(white: 0.15, alpha: 1.0)
 
         let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
         guard let symbol = NSImage(
-            systemSymbolName: "doc.on.clipboard",
-            accessibilityDescription: "Copiar ruta"
+            systemSymbolName: symbolName,
+            accessibilityDescription: description
         )?.withSymbolConfiguration(config) else {
             return nil
         }
@@ -107,6 +116,33 @@ class FinderSync: FIFinderSync {
 
     @objc func copySmartPath(_ sender: AnyObject?) {
         copySelectedPaths(sender)
+    }
+
+    @objc func openInWarp(_ sender: AnyObject?) {
+        guard let directory = targetDirectory() else {
+            return
+        }
+        var components = URLComponents()
+        components.scheme = "warp"
+        components.host = "action"
+        components.path = "/new_tab"
+        components.queryItems = [URLQueryItem(name: "path", value: directory.path)]
+        guard let url = components.url else {
+            return
+        }
+        NSWorkspace.shared.open(url)
+    }
+
+    /// Directorio donde abrir la terminal: la carpeta seleccionada, la carpeta
+    /// que contiene el archivo seleccionado o, sin selección, la carpeta actual.
+    private func targetDirectory() -> URL? {
+        let controller = FIFinderSyncController.default()
+        guard let item = controller.selectedItemURLs()?.first ?? controller.targetedURL() else {
+            return nil
+        }
+        let isDirectory = item.hasDirectoryPath
+            || ((try? item.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false)
+        return isDirectory ? item : item.deletingLastPathComponent()
     }
 
     private func copyToClipboard(urls: [URL]) {
